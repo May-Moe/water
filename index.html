@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Water Monitoring Dashboard</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <!-- Bootstrap -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Leaflet -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+
+    <style>
+        body {
+            background: #000;
+            color: #fff;
+            font-family: 'Segoe UI', sans-serif;
+            overflow-x: hidden;
+        }
+        
+        #sidebar {
+            position: fixed;
+            top: 0;
+            left: 0;
+            height: 100vh;
+            width: 220px;
+            background-color: #111;
+            color: white;
+            padding-top: 60px;
+            overflow-y: auto;
+        }
+        
+        #sidebar a {
+            color: #ccc;
+            text-decoration: none;
+            display: block;
+            padding: 12px 20px;
+            transition: 0.3s;
+        }
+        
+        #sidebar a:hover {
+            background: #00bfff;
+            color: #000;
+        }
+        
+        #content {
+            margin-left: 220px;
+            padding: 20px;
+        }
+        
+        .navbar {
+            margin-left: 220px;
+            background: #111;
+            color: #fff;
+        }
+        
+        #map,
+        #locationsMap {
+            height: 350px;
+            border-radius: 12px;
+        }
+        
+        .hidden {
+            display: none;
+        }
+        
+        .safe {
+            color: #00ff7f;
+            font-weight: bold;
+        }
+        
+        .unsafe {
+            color: #ff4500;
+            font-weight: bold;
+        }
+        
+        .card {
+            border-radius: 12px;
+            background: #1a1a1a;
+            color: #fff;
+            border: 1px solid #00bfff;
+        }
+        
+        .card h6 {
+            color: #00bfff;
+        }
+        
+        h3,
+        h6 {
+            color: #00bfff;
+        }
+        
+        table {
+            color: #fff;
+        }
+        
+        table th,
+        table td {
+            border-color: #333 !important;
+        }
+        
+        .list-group-item {
+            background: #111;
+            color: #fff;
+            border-color: #333;
+        }
+        
+        .list-group-item-danger {
+            background: #330000;
+            color: #ff4500;
+        }
+        
+        #statusPie {
+            max-width: 300px;
+            margin: auto;
+            display: block;
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- Sidebar -->
+    <div id="sidebar">
+        <h4 class="text-center mb-4" style="color:#00bfff">Water Monitor</h4>
+        <a href="#" onclick="showSection('dashboard')"><i class="fas fa-tachometer-alt"></i> Dashboard</a>
+        <a href="#" onclick="showSection('reports')"><i class="fas fa-chart-line"></i> Reports</a>
+        <a href="#" onclick="showSection('alerts')"><i class="fas fa-bell"></i> Alerts</a>
+        <a href="#" onclick="showSection('locations')"><i class="fas fa-map-marker-alt"></i> Locations</a>
+    </div>
+
+    <!-- Navbar -->
+    <nav class="navbar navbar-expand-lg shadow-sm">
+        <div class="container-fluid">
+            <span class="navbar-brand fw-bold" style="color:#00bfff">Dashboard</span>
+            <div class="ms-auto d-flex align-items-center">
+                <i class="fas fa-user-circle fa-2x text-secondary"></i>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Content -->
+    <div id="content">
+
+        <!-- Dashboard -->
+        <div id="dashboard" class="section">
+            <div class="row mb-4">
+                <div class="col-md-4 mb-3">
+                    <div class="card shadow-sm p-3">
+                        <h6>Average pH</h6>
+                        <h3 id="avgPh">7.0</h3>
+                    </div>
+                </div>
+                <div class="col-md-4 mb-3">
+                    <div class="card shadow-sm p-3">
+                        <h6>Total Locations</h6>
+                        <h3 id="totalLoc">0</h3>
+                    </div>
+                </div>
+                <div class="col-md-4 mb-3">
+                    <div class="card shadow-sm p-3">
+                        <h6>Unsafe Locations</h6>
+                        <h3 id="unsafeCount" class="text-danger">0</h3>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Safe vs Unsafe chart row -->
+            <div class="row mb-4">
+                <div class="col-12">
+                    <div class="card shadow-sm p-3">
+                        <h6>Safe vs Unsafe Locations</h6>
+                        <canvas id="statusPie" height="150"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Monitoring Map and other charts -->
+            <div class="card shadow-sm mb-4 p-3">
+                <h6>Monitoring Map</h6>
+                <div id="map"></div>
+            </div>
+
+            <div class="row">
+                <div class="col-md-6 mb-4">
+                    <div class="card shadow-sm p-3">
+                        <h6>Average pH Trend</h6>
+                        <canvas id="globalChart" height="300"></canvas>
+                    </div>
+                </div>
+                <div class="col-md-6 mb-4">
+                    <div class="card shadow-sm p-3">
+                        <h6>Recent PH Readings</h6>
+                        <canvas id="recentPhBar" height="300"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Reports -->
+        <div id="reports" class="section hidden">
+            <div class="card shadow-sm mb-4 p-3">
+                <h6>Historical Data (All Locations)</h6>
+                <table class="table table-striped">
+                    <thead>
+                        <tr>
+                            <th>Location</th>
+                            <th>pH</th>
+                            <th>Status</th>
+                            <th>Time</th>
+                        </tr>
+                    </thead>
+                    <tbody id="dataTable"></tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Alerts -->
+        <div id="alerts" class="section hidden">
+            <div class="card shadow-sm mb-4 p-3">
+                <h6>Notifications</h6>
+                <ul id="alertsList" class="list-group"></ul>
+            </div>
+        </div>
+
+        <!-- Locations Section -->
+        <div id="locations" class="section hidden">
+            <div class="card shadow-sm mb-4 p-3">
+                <h6>Locations Map</h6>
+                <div id="locationsMap"></div>
+            </div>
+            <div id="locationInfo" class="hidden">
+                <h6 id="locInfoTitle"></h6>
+                <canvas id="locChart2" height="100"></canvas>
+                <table class="table table-striped mt-3">
+                    <thead>
+                        <tr>
+                            <th>pH</th>
+                            <th>Status</th>
+                            <th>Time</th>
+                        </tr>
+                    </thead>
+                    <tbody id="locTable2"></tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Scripts -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+    <script>
+        // Section switcher
+        function showSection(id) {
+            document.querySelectorAll('.section').forEach(sec => sec.classList.add('hidden'));
+            document.getElementById(id).classList.remove('hidden');
+
+            if (id === 'locations') setTimeout(() => initLocationsMap(), 100);
+        }
+
+        // Map init
+        var map = L.map('map').setView([16.8, 96.15], 6);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+        let locations = {
+            "Location A": {
+                coords: [16.8, 96.15],
+                history: [],
+                marker: null
+            },
+            "Location B": {
+                coords: [21.9, 95.9],
+                history: [],
+                marker: null
+            },
+            "Location C": {
+                coords: [19.7, 97.2],
+                history: [],
+                marker: null
+            },
+            "Location D": {
+                coords: [17.2, 96.5],
+                history: [],
+                marker: null
+            },
+            "Location E": {
+                coords: [18.8, 94.9],
+                history: [],
+                marker: null
+            }
+        };
+
+        let historyData = [];
+        let alerts = [];
+        let globalPhTrend = [];
+        let globalChart, locChart2, statusChart, recentPhChart;
+        let locMap;
+
+        function getStatus(ph) {
+            return (ph < 6.5 || ph > 8.5) ? "Unsafe" : "Safe";
+        }
+
+        // Dashboard markers
+        Object.keys(locations).forEach(name => {
+            let loc = locations[name];
+            loc.marker = L.marker(loc.coords).addTo(map).bindPopup(`<b>${name}</b><br>Loading...`);
+        });
+
+        // Charts
+        const ctxGlobal = document.getElementById('globalChart').getContext('2d');
+        globalChart = new Chart(ctxGlobal, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [{
+                    label: 'Average pH',
+                    data: [],
+                    borderColor: '#00bfff',
+                    backgroundColor: 'rgba(0,191,255,0.2)',
+                    fill: true,
+                    tension: 0.3
+                }]
+            }
+        });
+
+        const ctxStatus = document.getElementById('statusPie').getContext('2d');
+        statusChart = new Chart(ctxStatus, {
+            type: 'doughnut',
+            data: {
+                labels: ['Safe', 'Unsafe'],
+                datasets: [{
+                    data: [0, 0],
+                    backgroundColor: ['#00ff7f', '#ff4500']
+                }]
+            }
+        });
+
+        const ctxRecent = document.getElementById('recentPhBar').getContext('2d');
+        recentPhChart = new Chart(ctxRecent, {
+            type: 'bar',
+            data: {
+                labels: [],
+                datasets: [{
+                    label: 'pH',
+                    data: [],
+                    backgroundColor: '#00bfff'
+                }]
+            },
+            options: {
+                responsive: true
+            }
+        });
+
+        // Update loop
+        setInterval(() => {
+            let sumPh = 0,
+                unsafe = 0;
+            Object.keys(locations).forEach(name => {
+                let ph = (Math.random() * (10 - 5) + 5).toFixed(1);
+                let status = getStatus(ph);
+                let time = new Date().toLocaleTimeString();
+                let loc = locations[name];
+                loc.history.push({
+                    ph,
+                    status,
+                    time
+                });
+                if (status === "Unsafe") {
+                    unsafe++;
+                    alerts.push(`${name} - Unsafe (${ph})`);
+                }
+                loc.marker.setPopupContent(`<b>${name}</b><br>pH: ${ph}<br>Status: <span class="${status==="Safe"?"safe":"unsafe"}">${status}</span>`);
+                historyData.push({
+                    location: name,
+                    ph,
+                    status,
+                    time
+                });
+                sumPh += parseFloat(ph);
+            });
+            document.getElementById('avgPh').textContent = (sumPh / Object.keys(locations).length).toFixed(2);
+            document.getElementById('totalLoc').textContent = Object.keys(locations).length;
+            document.getElementById('unsafeCount').textContent = unsafe;
+            updateReports();
+            updateAlerts();
+            updateGlobalChart(sumPh / Object.keys(locations).length);
+            updateStatusChart(unsafe);
+            updateRecentPhChart();
+        }, 5000);
+
+        function updateReports() {
+            let tbody = document.getElementById('dataTable');
+            tbody.innerHTML = "";
+            historyData.slice(-30).forEach(r => {
+                let color = r.status === "Safe" ? "table-success" : "table-danger";
+                tbody.innerHTML += `<tr class="${color}"><td>${r.location}</td><td>${r.ph}</td><td>${r.status}</td><td>${r.time}</td></tr>`;
+            });
+        }
+
+        function updateAlerts() {
+            let list = document.getElementById('alertsList');
+            list.innerHTML = "";
+            alerts.slice(-10).forEach(a => list.innerHTML += `<li class="list-group-item list-group-item-danger">${a}</li>`);
+        }
+
+        function updateGlobalChart(avgPh) {
+            globalPhTrend.push(avgPh);
+            globalChart.data.labels.push(new Date().toLocaleTimeString());
+            globalChart.data.datasets[0].data.push(avgPh);
+            if (globalChart.data.labels.length > 20) {
+                globalChart.data.labels.shift();
+                globalChart.data.datasets[0].data.shift();
+            }
+            globalChart.update();
+        }
+
+        function updateStatusChart(unsafeCount) {
+            let total = Object.keys(locations).length;
+            statusChart.data.datasets[0].data = [total - unsafeCount, unsafeCount];
+            statusChart.update();
+        }
+
+        function updateRecentPhChart() {
+            let last5 = historyData.slice(-5);
+            recentPhChart.data.labels = last5.map(r => r.location + ' ' + r.time);
+            recentPhChart.data.datasets[0].data = last5.map(r => r.ph);
+            recentPhChart.update();
+        }
+
+        function initLocationsMap() {
+            if (locMap) {
+                locMap.invalidateSize();
+                return;
+            }
+            locMap = L.map('locationsMap').setView([16.8, 96.15], 6);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(locMap);
+            Object.keys(locations).forEach(name => {
+                let loc = locations[name];
+                L.marker(loc.coords).addTo(locMap).bindPopup(`<b>${name}</b>`).on('click', () => showLocationDetail(name));
+            });
+        }
+
+        function showLocationDetail(name) {
+            document.getElementById('locationInfo').classList.remove('hidden');
+            document.getElementById('locInfoTitle').textContent = name + " - Trend";
+            let data = locations[name].history.slice(-20);
+            if (locChart2) locChart2.destroy();
+            const ctx2 = document.getElementById('locChart2').getContext('2d');
+            locChart2 = new Chart(ctx2, {
+                type: 'line',
+                data: {
+                    labels: data.map(r => r.time),
+                    datasets: [{
+                        label: name + ' pH',
+                        data: data.map(r => r.ph),
+                        borderColor: '#00bfff',
+                        backgroundColor: 'rgba(0,191,255,0.2)',
+                        fill: true,
+                        tension: 0.3
+                    }]
+                }
+            });
+            let tbody = document.getElementById('locTable2');
+            tbody.innerHTML = "";
+            data.forEach(r => {
+                let color = r.status === "Safe" ? "table-success" : "table-danger";
+                tbody.innerHTML += `<tr class="${color}"><td>${r.ph}</td><td>${r.status}</td><td>${r.time}</td></tr>`;
+            });
+        }
+    </script>
+
+</body>
+
+</html>
